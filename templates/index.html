@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Fridge Fullness Analyzer</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6f8;
+            margin: 0;
+            padding: 40px;
+        }
+        .container {
+            max-width: 720px;
+            margin: 0 auto;
+            background: #fff;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+        }
+        .upload-box {
+            text-align: center;
+            margin: 20px 0;
+        }
+        button {
+            background: #27ae60;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 15px;
+            margin: 5px;
+        }
+        button:hover {
+            background: #219150;
+        }
+        #result {
+            margin-top: 25px;
+        }
+        #result img {
+            max-width: 100%;
+            border-radius: 8px;
+            margin-top: 15px;
+        }
+        .stats {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 15px;
+        }
+        .stat-card {
+            flex: 1;
+            min-width: 150px;
+            background: #f8f9fa;
+            border: 1px solid #e1e4e8;
+            border-radius: 8px;
+            padding: 12px;
+            text-align: center;
+        }
+        .stat-card span {
+            display: block;
+            font-size: 13px;
+            color: #666;
+        }
+        .stat-card b {
+            font-size: 18px;
+            color: #2c3e50;
+        }
+        .progress-bar {
+            background: #eee;
+            border-radius: 8px;
+            overflow: hidden;
+            height: 22px;
+            margin-top: 15px;
+        }
+        .progress-fill {
+            height: 100%;
+            background: #27ae60;
+            text-align: center;
+            color: white;
+            font-size: 12px;
+            line-height: 22px;
+            transition: width 0.4s ease;
+        }
+        #items-list {
+            margin-top: 10px;
+            font-size: 14px;
+            color: #444;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Анализ заполненности холодильника</h1>
+        <p style="text-align:center; color:#666;">
+            Загрузите фото содержимого холодильника — модель YOLOv8 определит продукты
+            и оценит, насколько он заполнен.
+        </p>
+
+        <div class="upload-box">
+            <input type="file" id="imageInput" accept="image/*">
+            <br><br>
+            <button onclick="processImage()">Запустить обработку</button>
+            <button onclick="window.location.href='/export'">Скачать историю (Excel)</button>
+        </div>
+
+        <div id="result"></div>
+    </div>
+
+    <script>
+        async function processImage() {
+            const input = document.getElementById("imageInput");
+            const resultDiv = document.getElementById("result");
+
+            if (!input.files.length) {
+                resultDiv.innerHTML = "<p style='color:red;'>Выберите изображение</p>";
+                return;
+            }
+
+            resultDiv.innerHTML = "<p>Обработка изображения...</p>";
+
+            const formData = new FormData();
+            formData.append("image", input.files[0]);
+
+            const response = await fetch("/process", {
+                method: "POST",
+                body: formData
+            });
+
+            const data = await response.json();
+
+            if (data.error) {
+                resultDiv.innerHTML = `<p style="color:red;">${data.error}</p>`;
+                return;
+            }
+
+            const itemsHtml = Object.entries(data.detected_items || {})
+                .map(([name, count]) => `${name}: ${count}`)
+                .join(", ") || "продукты не обнаружены";
+
+            resultDiv.innerHTML = `
+                <div class="stats">
+                    <div class="stat-card"><span>Продуктов найдено</span><b>${data.count}</b></div>
+                    <div class="stat-card"><span>Заполненность</span><b>${data.coverage_percent}%</b></div>
+                    <div class="stat-card"><span>Время обработки</span><b>${data.processing_time} с</b></div>
+                </div>
+
+                <div class="progress-bar">
+                    <div class="progress-fill" style="width:${Math.min(data.coverage_percent, 100)}%;">
+                        ${data.fullness_level}
+                    </div>
+                </div>
+
+                <p id="items-list"><b>Обнаруженные продукты:</b> ${itemsHtml}</p>
+
+                <img src="${data.result_image}?t=${Date.now()}" alt="Результат обработки">
+            `;
+        }
+    </script>
+</body>
+</html>
